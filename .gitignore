@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime state & audio storage
+data/
+*.db
+*.db-wal
+*.db-shm
+*.wav
+*.mp3
+*.m4a
+*.safetensors
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Environment & IDE
+.env
+.DS_Store

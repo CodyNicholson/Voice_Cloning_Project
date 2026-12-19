@@ -1,0 +1,90 @@
+# Zero-cost open-source deployment stack:
+# - PostgreSQL 16 (metadata & generation lineage)
+# - Valkey 8 (BSD-licensed Redis drop-in for multi-container Taskiq broker)
+# - FastAPI API + serial inference worker (local bind-mounted ./data/storage)
+# - React Studio Frontend served via Nginx with SSE reverse proxy on http://localhost:3000
+#
+# NOTE for Apple Silicon (macOS Metal/MLX):
+# Linux containers cannot access Apple's Metal GPU. Keep postgres + valkey containerized
+# (`docker compose up -d postgres valkey`) and run the API/inference worker natively on macOS:
+#   VOICE_CLONE_TTS_ENGINE=qwen3_mlx VOICE_CLONE_DATABASE_URL=postgresql+psycopg://voice:voice@localhost:5436/voice_clone uv run voice-clone serve
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: voice
+      POSTGRES_PASSWORD: voice
+      POSTGRES_DB: voice_clone
+    ports:
+      - "${POSTGRES_PORT:-5436}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voice -d voice_clone"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports:
+      - "${VALKEY_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      args:
+        TTS_EXTRAS: "${TTS_EXTRAS:-server,qwen,asr}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    environment:
+      VOICE_CLONE_DATABASE_URL: postgresql+psycopg://voice:voice@postgres:5432/voice_clone
+      VOICE_CLONE_VALKEY_URL: redis://valkey:6379/0
+      VOICE_CLONE_STORAGE_DIR: /data/storage
+      VOICE_CLONE_TTS_ENGINE: ${VOICE_CLONE_TTS_ENGINE:-qwen3_pytorch}
+      VOICE_CLONE_ASR_ENGINE: ${VOICE_CLONE_ASR_ENGINE:-faster_whisper}
+      VOICE_CLONE_IDLE_UNLOAD_SECONDS: ${VOICE_CLONE_IDLE_UNLOAD_SECONDS:-900}
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./data/storage:/data/storage
+      - hf_cache:/root/.cache/huggingface
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3001}:80"
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  hf_cache:

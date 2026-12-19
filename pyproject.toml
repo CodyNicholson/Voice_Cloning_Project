@@ -1,0 +1,96 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "voice-clone"
+version = "0.1.0"
+description = "Zero-cost two-stage asynchronous voice cloning API with hexagonal architecture, serial worker queue, and swappable TTS adapters"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "python-multipart>=0.0.12",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlalchemy>=2.0",
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "soundfile>=0.12",
+    "librosa>=0.10.2",
+    "safetensors>=0.4",
+    "httpx>=0.27",
+    "typer>=0.12",
+    "rich>=13.9",
+    "fastmcp>=2.0",
+]
+
+[project.optional-dependencies]
+asr = ["faster-whisper>=1.1"]
+mlx = ["mlx-audio>=0.1", "mlx-whisper>=0.4"]
+qwen = ["qwen-tts>=0.1", "torch>=2.4"]
+pocket = ["pocket-tts>=0.1", "torch>=2.4"]
+chatterbox = ["chatterbox-tts>=0.1", "torch>=2.4", "torchaudio>=2.4"]
+server = [
+    "psycopg[binary]>=3.2",
+    "taskiq>=0.11",
+    "taskiq-redis>=1.0",
+    "redis>=5.2",
+]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.7",
+    "bandit>=1.7",
+    "pyright>=1.1",
+]
+
+[project.scripts]
+voice-clone = "voice_clone.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/voice_clone"]
+
+[tool.uv]
+conflicts = [
+    [
+        { extra = "mlx" },
+        { extra = "qwen" },
+        { extra = "pocket" },
+        { extra = "chatterbox" },
+    ],
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "S"]
+ignore = [
+    "S101",  # assert allowed in tests / internal invariants
+    "B008",  # FastAPI Depends/File/Form in function defaults
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src", "."]
+
+[tool.pyright]
+pythonVersion = "3.11"
+include = ["src"]
+typeCheckingMode = "standard"
+reportMissingImports = "warning"
+reportMissingModuleSource = "none"
+
+[tool.bandit]
+targets = ["src"]
+skips = []
